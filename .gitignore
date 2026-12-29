@@ -1,0 +1,8 @@
+# Made by setup, rebuilt on each computer
+venv/
+.venv/
+
+# Python leftovers
+__pycache__/
+*.pyc
+.pytest_cache/

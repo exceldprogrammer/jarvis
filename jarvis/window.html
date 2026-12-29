@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23120c04'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23ffb347' stroke-width='3' stroke-dasharray='9 3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffd27a'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { --gold: #ffb347; --pale: #ffe2b0; --dim: #a9793c; --bg: #05070d; --line: #3a2a14; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: radial-gradient(circle at 50% 42%, #101726 0, var(--bg) 62%); color: var(--pale); font: 15px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+#sphere { position: fixed; left: 50%; top: 42%; width: min(68vh, 78vw); height: min(68vh, 78vw); transform: translate(-50%, -50%); border-radius: 50%; border: 0; background: none; cursor: pointer; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#state { position: fixed; top: 18px; left: 22px; display: flex; gap: 12px; align-items: center; font-weight: 600; }
+#meter { width: 90px; height: 6px; border-radius: 3px; background: #1c1710; overflow: hidden; }
+#meter i { display: block; height: 100%; width: 100%; background: var(--gold); transform: scaleX(0); transform-origin: left; }
+#tools { position: fixed; top: 12px; right: 14px; display: flex; gap: 8px; }
+.b { background: #0d0f16cc; border: 1px solid var(--line); border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+.b:hover { border-color: var(--dim); }
+.b.main { background: var(--gold); border-color: var(--gold); color: #1a1003; font-weight: 600; }
+#foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 22px 20px; display: grid; gap: 10px; justify-items: center; text-align: center; }
+#you { color: var(--dim); min-height: 1.5em; }
+#jarvis { font-size: 20px; line-height: 1.4; max-width: 34em; max-height: 7em; overflow: auto; text-wrap: balance; text-shadow: 0 0 12px #000; }
+#notice { color: var(--dim); font-size: 13px; min-height: 1.5em; max-width: 60em; overflow-wrap: anywhere; }
+form { display: flex; gap: 8px; width: min(560px, 100%); }
+form input { flex: 1; min-width: 0; background: #0d0f16cc; border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; }
+form input::placeholder { color: #8d6a3b; }
+.panel { position: fixed; background: #0b0d14f5; border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+#settings { top: 58px; right: 14px; width: min(340px, calc(100vw - 28px)); max-height: calc(100vh - 80px); overflow: auto; display: grid; gap: 14px; }
+#settings label { display: grid; gap: 4px; }
+#settings label.row { display: flex; gap: 10px; align-items: center; }
+#settings small { color: var(--dim); }
+input[type=checkbox] { accent-color: var(--gold); width: 17px; height: 17px; }
+select { width: 100%; background: #14161f; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+#ask { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(620px, calc(100vw - 32px)); max-height: 82vh; display: grid; gap: 14px; grid-template-rows: auto minmax(0, 1fr) auto; }
+#ask p { margin: 0; font-size: 19px; }
+#ask pre { margin: 0; overflow: auto; background: #06070b; border-radius: 8px; padding: 12px; font: 13px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#ask div { display: flex; gap: 10px; justify-content: flex-end; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="sphere" aria-label="Talk to Jarvis" title="Click to talk"></button>
+<div id="state"><span id="word" role="status">Starting</span><span id="meter" title="What the microphone hears"><i></i></span></div>
+<div id="tools">
+  <button class="b" id="stop" hidden>Stop talking</button>
+  <button class="b" id="mute" aria-pressed="false">Mute mic</button>
+  <button class="b" id="gear" aria-expanded="false">Settings</button>
+</div>
+<div id="foot">
+  <div id="you"></div>
+  <div id="jarvis" aria-live="polite"></div>
+  <div id="notice"></div>
+  <form id="form"><input id="text" autocomplete="off" maxlength="2000" aria-label="Type to Jarvis" placeholder="Say &quot;Hi Jarvis&quot;, click the sphere, or type here"><button class="b">Send</button></form>
+</div>
+<div id="settings" class="panel" hidden>
+  <label>Voice <select data-set="voice"></select></label>
+  <label>Microphone <select data-set="microphone"></select></label>
+  <label>Hearing "Hi Jarvis" <select data-set="wake_sensitivity"><option value="low">Strict: fewer false wakes</option><option value="normal">Normal</option><option value="high">Sensitive: wakes more easily</option></select></label>
+  <label>Brain <select data-set="brain"><option value="smart">Smarter, slower</option><option value="fast">Faster, simpler</option></select><small>The faster one downloads about 3 GB the first time.</small></label>
+  <label>Starts a chat with you <select data-set="check_ins"><option value="off">Never</option><option value="rarely">Rarely</option><option value="normal">Now and then</option><option value="often">Often</option></select></label>
+  <label>Asks before acting <select data-set="autonomy"><option value="careful">Every time</option><option value="balanced">For anything unusual</option><option value="free">Only when it's risky</option></select></label>
+  <label class="row" id="startrow"><input type="checkbox" data-set="startup"> Start with Windows</label>
+  <small id="times"></small>
+  <button class="b" id="report">Copy a report for fixing problems</button>
+</div>
+<div id="ask" class="panel" role="dialog" aria-modal="true" aria-labelledby="question" hidden>
+  <p id="question"></p><pre id="detail" tabindex="0"></pre>
+  <div><button class="b" id="no">No</button><button class="b main" id="yes">Yes</button></div>
+</div>
+<script>
+const $ = id => document.getElementById(id), token = new URLSearchParams(location.search).get("t");
+const words = { starting: "Starting", waiting: "Say \"Hi Jarvis\"", listening: "Listening", thinking: "Thinking", speaking: "Speaking", asking: "Yes or no?", off: "Jarvis is closed" };
+const now = { state: "starting", muted: false, mic: true }; let level = 0, voice = [], voiceStart = 0;
+async function act(what, value) {
+  try {
+    const r = await fetch("/act", { method: "POST", headers: { "X-Token": token }, body: JSON.stringify({ do: what, value }) }), d = await r.json();
+    if (!r.ok) throw Error(d.error); return d;
+  } catch (e) { $("notice").textContent = e.message === "Failed to fetch" ? "Jarvis is not running." : e.message; }
+}
+function show(m) {
+  if ("level" in m) { level = m.level; return; }
+  if ("loudness" in m) { voice = m.loudness; voiceStart = performance.now(); return; }
+  Object.assign(now, m);
+  $("word").textContent = now.muted && now.state === "waiting" ? "Microphone muted" : !now.mic && now.state === "waiting" ? "No microphone" : words[now.state] || now.state;
+  $("stop").hidden = now.state !== "speaking";
+  $("mute").textContent = now.muted ? "Unmute mic" : "Mute mic"; $("mute").setAttribute("aria-pressed", now.muted);
+  for (const k of ["you", "jarvis", "notice"]) if (k in m) { $(k).textContent = m[k]; $(k).scrollTop = 1e6; }
+  if ("ask" in m) {
+    const was = $("ask").hidden; $("ask").hidden = !m.ask;
+    if (m.ask) { $("question").textContent = m.ask.question; $("detail").textContent = m.ask.detail; $("detail").hidden = !m.ask.detail; if (was) $("no").focus(); }
+  }
+  if (now.times) $("times").textContent = Object.entries(now.times).map(([k, v]) => `Last ${k}: ${v} s`).join(". ");
+}
+const events = new EventSource("/events?t=" + token);
+events.onmessage = e => show(JSON.parse(e.data));
+events.onerror = () => show({ state: "off" });
+function fill(d) {
+  if (!d) return;
+  const list = (name, rows) => document.querySelector(`[data-set=${name}]`).replaceChildren(...rows.map(([v, t]) => new Option(t, v)));
+  list("voice", Object.entries(d.voices)); list("microphone", [["", "Windows default"], ...d.microphones.map(m => [m, m])]);
+  for (const el of document.querySelectorAll("[data-set]")) el.type === "checkbox" ? el.checked = d[el.dataset.set] : el.value = d[el.dataset.set];
+  $("startrow").hidden = !d.can_startup;
+}
+for (const el of document.querySelectorAll("[data-set]")) el.onchange = async () => fill(await act(el.dataset.set, el.type === "checkbox" ? el.checked : el.value));
+$("gear").onclick = async () => { const open = $("settings").hidden; $("settings").hidden = !open; $("gear").setAttribute("aria-expanded", open); if (open) fill(await act("settings")); };
+$("sphere").onclick = () => now.state === "speaking" ? act("stop") : act("talk");
+$("stop").onclick = () => act("stop"); $("mute").onclick = () => act("mute", !now.muted);
+$("yes").onclick = () => act("decide", true); $("no").onclick = () => act("decide", false);
+$("form").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim(); if (t) act("say", t); $("text").value = ""; };
+$("report").onclick = async () => { const r = await act("report"); if (r) { await navigator.clipboard.writeText(r); $("report").textContent = "Copied"; setTimeout(() => $("report").textContent = "Copy a report for fixing problems", 2000); } };
+
+// ---------- the sphere: thousands of glowing fragments, turned by the graphics chip ----------
+const cv = $("c"), gl = cv.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true });
+let seed = 7; const R = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (a - b) * seed / 2147483647; };
+const T = Math.PI * 2, V = [];
+// Each fragment is a thin flat tile. spin: which layer it turns with. kind 0 = tile, 1 = soft glow
+function tile(p, u, v, bright, spin, soft = 0) {
+  const phase = R(T), heat = R();
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]])
+    V.push(p[0] + u[0] * a + v[0] * b, p[1] + u[1] * a + v[1] * b, p[2] + u[2] * a + v[2] * b, a, b, bright, spin, phase, heat, soft);
+}
+const pt = (r, th, y) => { const c = Math.sqrt(1 - y * y); return [r * c * Math.cos(th), r * y, r * c * Math.sin(th)]; };
+function onSphere(r, th, y, w, h, bright, spin) { // a tile lying on the sphere, w along the latitude, h along the longitude
+  const p = pt(r, th, y), c = Math.sqrt(1 - y * y);
+  tile(p, [-Math.sin(th) * w, 0, Math.cos(th) * w], [-y * Math.cos(th) * h, c * h, -y * Math.sin(th) * h], bright, spin);
+}
+function ring(r, count, w, h, bright, spin, jitter, gap) { // a broken circle facing the viewer
+  let hole = 0;
+  for (let i = 0; i < count; i++) {
+    if (hole > 0) { hole--; continue; } if (R() < gap) hole = R(9) | 0;
+    const a = i / count * T, q = r + (R() - .5) * jitter, c = Math.cos(a), s = Math.sin(a), z = (R() - .5) * jitter;
+    tile([c * q, s * q, z], [-s * w * R(1.6, .3), c * w * R(1.6, .3), 0], [c * h, s * h, 0], bright * R(1.3, .35), spin);
+  }
+}
+for (let i = 0; i < 2600; i++) { const y = R(.96, -.96); onSphere(R(1.0, .93), R(T), y, R(.035, .004), R(.005, .0015), R(.8, .15), 0); }
+for (let i = 0; i < 2400; i++) onSphere(R(.78, .7), R(T), R(.95, -.95), R(.03, .003), R(.005, .0015), R(.8, .15), 1);
+for (let i = 0; i < 1100; i++) onSphere(R(.5, .4), R(T), R(.95, -.95), R(.03, .003), R(.004, .0012), R(.8, .2), 2);
+for (let b = 0; b < 26; b++) { const y = R(.85, -.85), r = b % 2 ? .97 : .74, from = R(T), len = R(3.5, .8); // latitude bands
+  for (let a = 0; a < len; a += .03) if (R() < .75) onSphere(r, from + a, y + R(.006, -.006), .013, .0018, R(.9, .3), b % 2 ? 0 : 1); }
+for (let b = 0; b < 60; b++) { const th = R(T), y0 = R(.7, -.8), r = b % 2 ? .96 : .75; // circuit patches
+  for (let i = 0; i < 7; i++) for (let k = 0; k < 6; k++) if (R() < .6) onSphere(r, th + i * .035, y0 + k * .022, R() < .5 ? .015 : .002, R() < .5 ? .0015 : .009, R(.6, .15), b % 2 ? 0 : 1); }
+ring(.8, 620, .009, .006, 1.9, 3, .04, .02); ring(.79, 700, .012, .0016, 1.5, 3, .015, .02); ring(.835, 300, .006, .003, .8, 3, .06, .08);
+ring(1.03, 460, .011, .0035, 1.5, 4, .03, .07); ring(1.09, 260, .01, .003, 1, 4, .05, .2); ring(.6, 200, .01, .0025, .6, 5, .02, .12);
+for (let i = 0; i < 90; i++) { // spikes reaching outward, thickest at the lower left
+  const a = i < 60 ? R(4.9, 3.3) : R(T), c = Math.cos(a), s = Math.sin(a), from = R(.9, .8), len = R(.26, .06);
+  for (let q = 0; q < len; q += .012) if (R() < .8) tile([c * (from + q), s * (from + q), 0], [c * .006, s * .006, 0], [-s * .0018, c * .0018, 0], R(1.7, .5), 4); }
+for (const [r, tilt, turn, from, len, w] of [[.5, .5, .2, 1.7, 3.3, .02], [.42, -.9, 1.1, 0, 2.8, .016], [.56, 1.2, .6, 3.6, 2.4, .011], [.3, .3, 2, 1, 4, .013], [.24, -.6, .4, 2, 4.6, .01], [.46, .2, .5, 4.4, 2, .013]]) // sweeping arcs
+  for (let a = 0; a < len; a += .02) { const c = Math.cos(from + a), s = Math.sin(from + a), f = Math.sin(a / len * Math.PI), ct = Math.cos(tilt), st = Math.sin(tilt), k = Math.cos(turn), l = Math.sin(turn);
+    const m = (x, y) => { const Y = y * ct, Z = y * st; return [x * k + Z * l, Y, -x * l + Z * k]; };
+    tile(m(c * r, s * r), m(-s * r * .013, c * r * .013), m(c * w * f, s * w * f), .8, 5);
+    if (R() < .3) tile(m(c * r, s * r), [w * 3, 0, 0], [0, w * 3, 0], .16, 5, 1); }
+for (let k = 0; k < 12; k++) { const tilt = R(1.3, -1.3), turn = R(T), r = R(.15, .07); // bright knot in the middle
+  for (let a = 0; a < T; a += .07) { if (R() < .15) continue; const c = Math.cos(a), s = Math.sin(a), ct = Math.cos(tilt), st = Math.sin(tilt), g = Math.cos(turn), l = Math.sin(turn);
+    const m = (x, y) => { const Y = y * ct, Z = y * st; return [x * g + Z * l, Y, -x * l + Z * g]; };
+    tile(m(c * r, s * r), m(-s * r * .036, c * r * .036), m(c * .0032, s * .0032), 1.5, 6); } }
+for (let i = 0; i < 420; i++) { const p = pt(R() < .5 ? .8 : 1, R(T), R(.95, -.95)), q = R(.03, .012); tile(p, [q, 0, 0], [0, q, 0], R(.55, .15), i % 2, 1); }
+for (let i = 0; i < 240; i++) { const a = R(T), q = R(.07, .03); tile([Math.cos(a) * .8, Math.sin(a) * .8, 0], [q, 0, 0], [0, q, 0], .28, 3, 1); }
+tile([0, 0, 0], [.2, 0, 0], [0, .2, 0], 1.7, 7, 1); tile([0, 0, 0], [.55, 0, 0], [0, .55, 0], .55, 7, 1); tile([0, 0, 0], [1.35, 0, 0], [0, 1.35, 0], .17, 7, 1);
+let uni, drawn = V.length / 10;
+if (gl) {
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `
+attribute vec3 p; attribute vec2 q; attribute vec4 a; attribute float soft; uniform float t, spin, energy, burst; uniform vec2 scale; varying vec2 uv; varying float glow, heat, sf;
+mat3 ry(float r){float c=cos(r),s=sin(r);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);} mat3 rx(float r){float c=cos(r),s=sin(r);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);} mat3 rz(float r){float c=cos(r),s=sin(r);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
+void main(){
+  float l=a.y; vec3 v=p; float w=spin;
+  if(l<.5) v=rx(.35)*ry(w*.22)*v; else if(l<1.5) v=rx(-.3)*ry(-w*.34)*v; else if(l<2.5) v=rz(.5)*ry(w*.55)*v;
+  else if(l<3.5) v=rx(.12*sin(t*.3))*rz(w*.07)*v; else if(l<4.5) v=ry(.12*sin(t*.23))*rz(-w*.045)*v;
+  else if(l<5.5) v=rz(w*.3)*ry(w*.4)*v; else if(l<6.5) v=rz(-w*.9)*ry(w*.7)*v;
+  float wob=sin(t*2.+a.z*3.)*.5+.5;
+  v*=1.+energy*(l<6.5?.02+.05*wob:.35)+burst*.05*sin(a.z*5.+t*9.);
+  float persp=3.4/(3.4-v.z); gl_Position=vec4(v.xy*persp*scale,0.,1.);
+  uv=q; sf=soft; heat=a.w; float flick=.72+.28*sin(t*(1.+a.w*4.)+a.z*7.);
+  glow=a.x*flick*(.62+.38*v.z)*(1.+energy*.8);
+}`));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `
+precision mediump float; varying vec2 uv; varying float glow, heat, sf; uniform float dim;
+void main(){
+  float d=length(uv), k=sf>.5?pow(max(0.,1.-d),2.2):1.-.55*abs(uv.y);
+  vec3 col=mix(vec3(.95,.36,.06),vec3(1.,.72,.24),heat); col=mix(col,vec3(1.,.93,.74),clamp(glow*k-.75,0.,.85));
+  float a=k*glow*dim; gl_FragColor=vec4(col*a,a*.35);
+}`));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
+  [["p", 3, 0], ["q", 2, 3], ["a", 4, 5], ["soft", 1, 9]].forEach(([n, size, off]) => { const l = gl.getAttribLocation(pr, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 40, off * 4); });
+  uni = Object.fromEntries(["t", "spin", "energy", "burst", "scale", "dim"].map(n => [n, gl.getUniformLocation(pr, n)]));
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+} else $("notice").textContent = "This computer can't draw the sphere, but everything else works.";
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let spin = 0, last = 0, energy = 0, burst = 0, dim = 0, speed = 1;
+function frame(ms) {
+  requestAnimationFrame(frame);
+  if (ms - last < 31) return; // 30 pictures a second leaves the processor to the brain
+  const dt = Math.min(.1, (ms - last) / 1000); last = ms;
+  const s = now.state, say = s === "speaking" ? voice[(ms - voiceStart) / 50 | 0] || 0 : 0;
+  const to = (v, goal, k) => v + (goal - v) * Math.min(1, dt * k), heard = s === "listening" || s === "asking" || s === "waiting" ? Math.min(1, level * 9) : 0;
+  energy = to(energy, s === "speaking" ? .12 + Math.min(1, say * 4.5) : s === "listening" || s === "asking" ? .18 + heard : s === "thinking" ? .15 : heard * .35, 11);
+  speed = to(speed, calm ? .15 : s === "thinking" ? 4.5 : s === "listening" ? 1.7 : 1, 2.5); burst = to(burst, s === "thinking" && !calm ? 1 : 0, 3);
+  dim = to(dim, s === "off" ? .12 : now.muted ? .5 : s === "starting" ? .6 : 1.35, 2); spin += dt * speed;
+  $("meter").firstChild.style.transform = `scaleX(${now.muted ? 0 : Math.min(1, Math.sqrt(level * 4))})`;
+  if (!gl) return;
+  const d = Math.min(devicePixelRatio, 1.5), w = innerWidth * d | 0, h = innerHeight * d | 0;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
+  const size = Math.min(innerHeight * .34, innerWidth * .39);
+  gl.uniform2f(uni.scale, size * 2 / innerWidth, size * 2 / innerHeight); gl.viewport(0, h * .08 | 0, w, h);
+  gl.uniform1f(uni.t, calm ? 0 : ms / 1000); gl.uniform1f(uni.spin, spin); gl.uniform1f(uni.energy, energy); gl.uniform1f(uni.burst, burst); gl.uniform1f(uni.dim, dim);
+  gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, drawn);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+ollama>=0.6.5,<1
+sherpa-onnx>=2.0.4,<3
+piper-tts>=1.9.3,<2
+sounddevice>=0.5.6,<1
+numpy>=2
+ddgs>=9.16
+PyAutoGUI==0.9.54
+pyperclip>=1.8
+mss>=10.2
+pillow>=10
+Send2Trash>=1.8
+psutil>=7
+pyopen-wakeword>=1.1,<2; platform_system != "Darwin"
